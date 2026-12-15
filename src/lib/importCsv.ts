@@ -53,6 +53,10 @@ export function importBreakoutCsv(text: string): Omit<Product, 'id'>[] {
   const hasHeader =
     first[0] === 'product' || first.includes('ingredient')
   const dataRows = hasHeader ? rows.slice(1) : rows
+  const statusIdx = hasHeader ? first.indexOf('status') : -1
+  const notesIdx = hasHeader
+    ? first.findIndex((cell) => cell === 'notes' || cell === 'note')
+    : -1
   const now = Date.now()
 
   return dataRows
@@ -60,14 +64,18 @@ export function importBreakoutCsv(text: string): Omit<Product, 'id'>[] {
     .map((cells) => {
       const name = cells[0]
       const ingredients = cells
-        .slice(1)
-        .filter((c) => c && c !== '0' && c.toUpperCase() !== '#N/A')
-        .map((c) => formatIngredientDisplay(c))
+        .filter((_, index) => index !== 0 && index !== statusIdx && index !== notesIdx)
+        .filter((cell) => cell && cell !== '0' && cell.toUpperCase() !== '#N/A')
+        .map((cell) => formatIngredientDisplay(cell))
+      const status = statusIdx >= 0 ? (cells[statusIdx] ?? '') : ''
+      const tolerated = /^(tolerated|safe|false|no|n)$/i.test(status.trim())
+      const note = notesIdx >= 0 ? cells[notesIdx]?.trim() : ''
       return {
         name,
         source: 'manual' as const,
         ingredients,
-        flaggedBreakout: true,
+        flaggedBreakout: !tolerated,
+        notes: note || undefined,
         createdAt: now,
         updatedAt: now,
       }
@@ -127,7 +135,9 @@ export function importEliminationCsv(text: string): IngredientMeta[] {
 
 /** Split a combined export or single-sheet CSV into products + metas. */
 export function importCombinedCsv(text: string): ImportResult {
-  const breakoutMatch = text.match(/#\s*Breakout\s*\n([\s\S]*?)(?=\n#\s*Elimination|$)/i)
+  const breakoutMatch = text.match(
+    /#\s*(?:Products|Breakout)\s*\n([\s\S]*?)(?=\n#\s*Elimination|$)/i,
+  )
   const eliminationMatch = text.match(/#\s*Elimination\s*\n([\s\S]*)$/i)
 
   if (breakoutMatch || eliminationMatch) {

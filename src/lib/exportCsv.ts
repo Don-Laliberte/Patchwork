@@ -12,22 +12,43 @@ function joinCsvRow(cells: string[]): string {
   return cells.map(escapeCsvCell).join(',')
 }
 
-export function buildBreakoutCsv(products: Product[]): string {
-  const breakouts = products.filter((p) => p.flaggedBreakout)
-  const maxIngredients = breakouts.reduce(
-    (max, p) => Math.max(max, p.ingredients.length),
+function buildProductTable(
+  products: Product[],
+  options: { status: boolean; notes: boolean },
+): string {
+  const maxIngredients = products.reduce(
+    (max, product) => Math.max(max, product.ingredients.length),
     0,
   )
-  const header = [
-    'Product',
+  const header = ['Product']
+  if (options.status) header.push('Status')
+  if (options.notes) header.push('Notes')
+  header.push(
     ...Array.from({ length: Math.max(maxIngredients, 1) }, () => 'Ingredient'),
-  ]
-  const rows = breakouts.map((p) => {
-    const cells = [p.name, ...p.ingredients]
+  )
+  const rows = products.map((product) => {
+    const cells = [product.name]
+    if (options.status) {
+      cells.push(product.flaggedBreakout ? 'Breakout' : 'Tolerated')
+    }
+    if (options.notes) cells.push(product.notes ?? '')
+    cells.push(...product.ingredients)
     while (cells.length < header.length) cells.push('')
     return joinCsvRow(cells)
   })
   return [joinCsvRow(header), ...rows].join('\n')
+}
+
+export function buildBreakoutCsv(products: Product[]): string {
+  return buildProductTable(
+    products.filter((product) => product.flaggedBreakout),
+    { status: false, notes: false },
+  )
+}
+
+/** Full backup: tolerated products and notes are part of the log. */
+export function buildProductsCsv(products: Product[]): string {
+  return buildProductTable(products, { status: true, notes: true })
 }
 
 export function buildEliminationCsv(
@@ -73,8 +94,8 @@ export function buildCombinedExport(
   metas: IngredientMeta[],
 ): string {
   return [
-    '# Breakout',
-    buildBreakoutCsv(products),
+    '# Products',
+    buildProductsCsv(products),
     '',
     '# Elimination',
     buildEliminationCsv(products, metas),
