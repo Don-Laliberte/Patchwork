@@ -62,6 +62,63 @@ console.assert(
   'cetaphil keeps form',
 )
 
+const doubleRepairQueries = buildBeautySearchQueries(
+  'La Roche-Posay Toleriane Double Repair Face Moisturizer',
+)
+console.assert(
+  /double repair/i.test(doubleRepairQueries[0] ?? ''),
+  `double repair searched first, got ${doubleRepairQueries[0]}`,
+)
+console.assert(
+  !/^la roche-posay toleriane$/i.test(doubleRepairQueries[0] ?? ''),
+  'line-only toleriane query must not shadow double repair',
+)
+console.assert(
+  cleanDisplayProductName(
+    'Roche Posay Toleriane Double Repair Face Moisturizer',
+  )
+    .toLowerCase()
+    .includes('double repair'),
+  'display name keeps the toleriane variant',
+)
+
+const cetaphilCream = buildBeautySearchQueries('Cetaphil Gentle Clear Acne Cream')
+console.assert(
+  /acne cream/i.test(cetaphilCream[0] ?? ''),
+  `cetaphil cream kept, got ${cetaphilCream[0]}`,
+)
+console.assert(
+  !cetaphilCream.some((query) => query.toLowerCase() === 'cetaphil moisturizing lotion'),
+  'other cetaphil products are not rewritten to the moisturizing lotion',
+)
+
+const vitaminE = buildBeautySearchQueries('The Ordinary Vitamin E Suspension')
+console.assert(
+  /vitamin e/i.test(vitaminE[0] ?? ''),
+  `vitamin e letter kept, got ${vitaminE[0]}`,
+)
+console.assert(
+  !vitaminE.some((query) => /vitamin c/i.test(query)),
+  'vitamin e is not rewritten to vitamin c',
+)
+const vitaminC = buildBeautySearchQueries('The Ordinary Vitamin C Suspension')
+console.assert(
+  /vitamin c/i.test(vitaminC[0] ?? ''),
+  `vitamin c letter kept, got ${vitaminC[0]}`,
+)
+
+const arencia = buildBeautySearchQueries(
+  'Arencia Vitamin Booster Glutathione Niacinamide',
+)
+console.assert(
+  !/vitamin c/i.test(arencia[0] ?? ''),
+  'specific booster title is searched before the vitamin c fallback',
+)
+console.assert(
+  arencia.some((query) => /vitamin c booster/i.test(query)),
+  'vitamin booster slug still falls back to vitamin c',
+)
+
 const urls = [
   ['B0052EM8L8', 'https://www.amazon.ca/Toleriane-Formulated-Irritated-Dermatologist-Recommended/dp/B0052EM8L8'],
   ['B08BMV5VDL', 'https://www.amazon.ca/Roche-Posay-Sunscreen-Anthelios-Lightweight-Non-Comedogenic/dp/B08BMV5VDL'],
