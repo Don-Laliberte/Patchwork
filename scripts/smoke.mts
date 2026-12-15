@@ -4,6 +4,8 @@ import {
 } from '../src/lib/normalizeIngredient.ts'
 import { parseIngredients } from '../src/lib/parseIngredients.ts'
 import { computeSuspects } from '../src/lib/suspects.ts'
+import { buildBreakoutCsv, buildCombinedExport } from '../src/lib/exportCsv.ts'
+import { importBreakoutCsv, importCombinedCsv } from '../src/lib/importCsv.ts'
 import type { Product } from '../src/db/schema.ts'
 
 const parsed = parseIngredients(
@@ -66,6 +68,56 @@ console.assert(
   'suspect glycerin',
 )
 console.assert(suspects[0].displayName === 'Glycerin', 'suspect display casing')
+
+const roundTripProducts: Product[] = [
+  {
+    name: 'Cleanser',
+    source: 'manual',
+    ingredients: ['Water', 'Glycerin'],
+    flaggedBreakout: true,
+    notes: 'jaw, day 2',
+    createdAt: 1,
+    updatedAt: 1,
+  },
+  {
+    name: 'Lotion',
+    source: 'manual',
+    ingredients: ['Water', 'Niacinamide'],
+    flaggedBreakout: false,
+    notes: 'daily use',
+    createdAt: 1,
+    updatedAt: 1,
+  },
+]
+const combined = buildCombinedExport(roundTripProducts, [])
+const roundTrip = importCombinedCsv(combined)
+console.assert(roundTrip.products.length === 2, 'full export keeps both products')
+console.assert(
+  roundTrip.products[0]?.flaggedBreakout === true &&
+    roundTrip.products[0]?.notes === 'jaw, day 2',
+  'breakout notes survive export',
+)
+console.assert(
+  roundTrip.products[1]?.name === 'Lotion' &&
+    roundTrip.products[1]?.flaggedBreakout === false &&
+    roundTrip.products[1]?.ingredients.includes('Niacinamide'),
+  'tolerated product survives full export',
+)
+const breakoutOnly = importBreakoutCsv(buildBreakoutCsv(roundTripProducts))
+console.assert(
+  breakoutOnly.length === 1 && breakoutOnly[0]?.flaggedBreakout === true,
+  'breakout csv stays breakouts only',
+)
+const legacy = importCombinedCsv(
+  '# Breakout\nProduct,Ingredient,Ingredient\nCleanser,Water,Glycerin\n\n# Elimination\nIngredient,Cleared\nGlycerin,TRUE\n',
+)
+console.assert(
+  legacy.products.length === 1 &&
+    legacy.products[0]?.flaggedBreakout === true &&
+    legacy.products[0]?.ingredients.length === 2,
+  'legacy breakout export still imports as breakout',
+)
+console.assert(legacy.metas.length === 1 && legacy.metas[0]?.cleared === true, 'legacy cleared row')
 
 console.log('smoke ok', {
   parsed: parsed.map((p) => p.raw),

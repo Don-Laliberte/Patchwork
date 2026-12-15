@@ -1,17 +1,14 @@
 /** Build several OBF search strings from a noisy retailer / Amazon title. */
 
+/**
+ * Marketing words dropped from search and display.
+ * Product forms (cream, lotion, cleanser, serum, milk, pads, ...) stay.
+ * Stripping them makes a cream and a lotion collapse to the same query.
+ */
 const FLUFF = new Set(
   [
     'sunscreen',
     'sunblock',
-    'moisturizer',
-    'moisturising',
-    'moisturizing',
-    'lotion',
-    'cream',
-    'serum',
-    'gel',
-    'spray',
     'lightweight',
     'non',
     'comedogenic',
@@ -22,14 +19,12 @@ const FLUFF = new Set(
     'reef',
     'safe',
     'ultra',
-    'fluid',
     'texture',
     'high',
     'uva',
     'uvb',
     'protection',
     'invisible',
-    'matte',
     'finish',
     'water',
     'sweat',
@@ -54,28 +49,13 @@ const FLUFF = new Set(
     'irritated',
     'dermatologist',
     'recommended',
+    'treatment',
     'skincare',
     'hydrating',
     'dual',
     'textured',
-    'pads',
-    'cleanser',
-    'cleansing',
-    'foam',
-    'milk',
   ].map((s) => s.toLowerCase()),
 )
-
-/** Product forms we keep for brand+form queries (e.g. Cetaphil Moisturizing Lotion). */
-const PRODUCT_FORMS = [
-  'moisturizing lotion',
-  'moisturising lotion',
-  'moisturizing cream',
-  'body lotion',
-  'face cream',
-  'cleanser',
-  'cleansing foam',
-]
 
 const PRODUCT_LINES = [
   'anthelios',
@@ -126,82 +106,81 @@ function detectLine(lower: string): string | null {
   return null
 }
 
-function detectForm(lower: string): string | null {
-  for (const form of PRODUCT_FORMS) {
-    if (lower.includes(form)) return form
+function identityTokens(repaired: string): string[] {
+  return repaired.split(/\s+/).filter((token) => {
+    const key = token.toLowerCase().replace(/\./g, '')
+    // "Vitamin" and the letter after it (C, E, B) are the product, not fluff.
+    if (key === 'vitamin' || /^[a-ek]$/.test(key)) return true
+    if (token.length <= 1) return false
+    return !FLUFF.has(key)
+  })
+}
+
+/** Brand and line words are not a variant ("Double Repair", "Gentle Clear", "Cream"). */
+function isBrandOrLineToken(token: string, line: string | null): boolean {
+  const key = token.toLowerCase().replace(/\./g, '')
+  if (
+    key === 'la' ||
+    key === 'roche' ||
+    key === 'posay' ||
+    key === 'roche-posay' ||
+    key === 'la-roche-posay'
+  ) {
+    return true
   }
-  return null
+  if (!line) return false
+  return line.split(' ').includes(key)
+}
+
+function titleCaseLine(line: string): string {
+  return line
+    .split(' ')
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ')
 }
 
 export function buildBeautySearchQueries(rawName: string): string[] {
   const repaired = repairProductName(rawName)
   if (repaired.length < 4) return []
 
-  const lower = repaired.toLowerCase()
-  const line = detectLine(lower)
-  const form = detectForm(lower)
-  const hasCetaphil = /cetaphil/i.test(repaired)
-
+  const line = detectLine(repaired.toLowerCase())
+  const tokens = identityTokens(repaired)
+  const compact = tokens.join(' ').trim()
   const queries: string[] = []
 
-  // Prefer Brand + line first for La Roche-Posay
-  if (line && LRP_LINES.has(line)) {
+  const variantTokens = tokens.filter((token) => !isBrandOrLineToken(token, line))
+  // A bare line ("Toleriane" plus marketing) has nothing else to search.
+  // A real variant must be searched first — "La Roche-Posay toleriane" and
+  // "Cetaphil moisturizing lotion" match a different SKU and save its INCI list.
+  if (line && LRP_LINES.has(line) && variantTokens.length === 0) {
     queries.push(`La Roche-Posay ${line}`)
     queries.push(line)
   }
 
-  // Brand + product form (keeps Cetaphil usable)
-  if (hasCetaphil && form) {
-    queries.push(`Cetaphil ${form}`)
-  } else if (hasCetaphil) {
-    queries.push('Cetaphil moisturizing lotion')
-    queries.push('Cetaphil')
-  }
-
-  const tokens = repaired
-    .split(/\s+/)
-    .filter((t) => {
-      const key = t.toLowerCase().replace(/\./g, '')
-      if (key === 'vitamin') return true
-      return t.length > 1 && !FLUFF.has(key)
-    })
-
-  const compact = tokens.join(' ').trim()
   if (compact) queries.push(compact)
-  if (tokens.length > 4) {
-    queries.push(tokens.slice(0, 4).join(' '))
-  }
 
-  // Amazon often drops "C" from "Vitamin C Booster" slugs
-  if (/\bvitamin\b/i.test(repaired) && !/\bvitamin\s*c\b/i.test(repaired)) {
-    const withC = repaired.replace(/\bvitamin\b/i, 'Vitamin C')
-    queries.push(withC)
-    const brand = repaired.split(/\s+/)[0]
+  // Fallback only when the title did not already name a vitamin (E, B5, ...).
+  // "Vitamin Booster" slugs often dropped the "C"; "Vitamin E" must not become C.
+  const namesOtherVitamin = /\bvitamin\s+([abdek]\d{0,2}|b3|b5|b6|b12)\b/i.test(
+    repaired,
+  )
+  if (
+    /\bvitamin\b/i.test(repaired) &&
+    !/\bvitamin\s*c\b/i.test(repaired) &&
+    !namesOtherVitamin
+  ) {
+    const brand = tokens.find((token) => token.length > 2)
     if (brand && /\bbooster\b/i.test(repaired)) {
-      queries.unshift(`${brand} Vitamin C Booster Shot`)
-      queries.unshift(`${brand} Vitamin C Booster`)
-    } else if (brand) {
-      queries.push(`${brand} Vitamin C`)
+      queries.push(`${brand} Vitamin C Booster`)
+      queries.push(`${brand} Vitamin C Booster Shot`)
+    } else if (compact) {
+      queries.push(compact.replace(/\bvitamin\b/i, 'Vitamin C'))
     }
   }
 
-  // Brand + first product words (helps INCIDecoder search ranking)
-  if (tokens.length >= 2) {
-    queries.push(tokens.slice(0, 3).join(' '))
-  }
-
-  // Non-LRP product lines as additional search hints (after brand+compact)
-  if (line && !LRP_LINES.has(line)) {
-    if (/medicube/i.test(repaired)) {
-      queries.push(`Medicube ${line}`)
-    }
-    queries.push(line)
-  }
-
-  // Deduplicate while preserving order
   const seen = new Set<string>()
-  return queries.filter((q) => {
-    const key = q.toLowerCase()
+  return queries.filter((query) => {
+    const key = query.toLowerCase()
     if (seen.has(key) || key.length < 4) return false
     seen.add(key)
     return true
@@ -211,42 +190,19 @@ export function buildBeautySearchQueries(rawName: string): string[] {
 /** Cleaner label for the UI (drops marketing fluff from Amazon slugs). */
 export function cleanDisplayProductName(raw: string): string {
   const repaired = repairProductName(raw)
-  const lower = repaired.toLowerCase()
-  const line = detectLine(lower)
-  const form = detectForm(lower)
+  const line = detectLine(repaired.toLowerCase())
+  const tokens = identityTokens(repaired)
+  const variantTokens = tokens.filter((token) => !isBrandOrLineToken(token, line))
 
-  if (line && LRP_LINES.has(line)) {
-    const titled = line
-      .split(' ')
-      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-      .join(' ')
-    return `La Roche-Posay ${titled}`
+  // "Toleriane" + marketing fluff has no variant — keep the brand prefix.
+  // Do not collapse "Toleriane Double Repair Moisturizer" to the line name.
+  if (line && LRP_LINES.has(line) && variantTokens.length === 0) {
+    return `La Roche-Posay ${titleCaseLine(line)}`
   }
 
-  if (/cetaphil/i.test(repaired) && form) {
-    const titled = form
-      .split(' ')
-      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-      .join(' ')
-    return `Cetaphil ${titled}`
+  if (tokens.length >= 2) return tokens.slice(0, 8).join(' ')
+  if (tokens.length === 1 && line && LRP_LINES.has(line)) {
+    return `La Roche-Posay ${titleCaseLine(line)}`
   }
-
-  if (/medicube/i.test(repaired) && line) {
-    const titled = line
-      .split(' ')
-      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-      .join(' ')
-    return `Medicube ${titled}`
-  }
-
-  const tokens = repaired
-    .split(/\s+/)
-    .filter((t) => {
-      const key = t.toLowerCase().replace(/\./g, '')
-      return t.length > 1 && !FLUFF.has(key)
-    })
-  if (tokens.length >= 2) return tokens.slice(0, 4).join(' ')
-
-  const queries = buildBeautySearchQueries(raw)
-  return queries[0] || repaired
+  return tokens.join(' ') || repaired
 }

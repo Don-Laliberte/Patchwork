@@ -27,7 +27,8 @@ export async function saveProduct(input: {
     imageUrl: input.imageUrl,
     sourceUrl: input.sourceUrl,
     flaggedBreakout: input.flaggedBreakout ?? true,
-    notes: input.notes,
+    // Empty string clears a note. Undefined on create means "no note".
+    notes: input.notes === undefined ? undefined : input.notes.trim() || undefined,
     createdAt: now,
     updatedAt: now,
   }
@@ -36,7 +37,13 @@ export async function saveProduct(input: {
     const existing = await db.products.get(input.id)
     await db.products.update(input.id, {
       ...payload,
-      // Keep scraped fields on edit unless a new URL was provided
+      // Keep scraped fields on edit unless a new URL was provided.
+      // Undefined notes means this update didn't include the field — an edit
+      // form that forgot to load them used to delete the saved note.
+      notes:
+        input.notes === undefined
+          ? existing?.notes
+          : input.notes.trim() || undefined,
       imageUrl: input.imageUrl ?? existing?.imageUrl,
       sourceUrl: input.sourceUrl ?? existing?.sourceUrl,
       createdAt: existing?.createdAt ?? now,
