@@ -22,6 +22,7 @@ interface Props {
   initialBarcode?: string
   initialImageUrl?: string
   initialSourceUrl?: string
+  initialNotes?: string
   source: ProductSource
   productId?: number
   flaggedBreakout?: boolean
@@ -35,6 +36,7 @@ export function ProductPreviewForm({
   initialBarcode,
   initialImageUrl,
   initialSourceUrl,
+  initialNotes = '',
   source,
   productId,
   flaggedBreakout = true,
@@ -47,7 +49,7 @@ export function ProductPreviewForm({
   )
   const [isSafe, setIsSafe] = useState(!flaggedBreakout)
   const [barcode, setBarcode] = useState(initialBarcode ?? '')
-  const [notes, setNotes] = useState('')
+  const [notes, setNotes] = useState(initialNotes)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [duplicates, setDuplicates] = useState<Product[] | null>(null)
@@ -87,7 +89,9 @@ export function ProductPreviewForm({
       imageUrl: imageUrl || undefined,
       sourceUrl: sourceUrl || undefined,
       flaggedBreakout: !isSafe,
-      notes: notes.trim() || undefined,
+      // Empty string clears a note. Undefined would look like "field omitted"
+      // and is how an edit used to wipe notes it had never loaded.
+      notes: notes.trim(),
     }
   }
 

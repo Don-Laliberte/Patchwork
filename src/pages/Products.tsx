@@ -115,6 +115,7 @@ export default function ProductsPage() {
           initialBarcode={editing.barcode}
           initialImageUrl={editing.imageUrl}
           initialSourceUrl={editing.sourceUrl}
+          initialNotes={editing.notes ?? ''}
           source={editing.source}
           flaggedBreakout={editing.flaggedBreakout}
           onSaved={() => setEditingId(null)}
