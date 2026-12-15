@@ -49,24 +49,16 @@ export async function lookupOpenBeautyFacts(
   const cached = await db.barcodeCache.get(barcode)
   if (cached) {
     const cleaned = cleanupIngredientsText(cached.ingredientsText)
-    if (
-      cached.ingredientsText &&
-      !isPlausibleIngredientsText(cached.ingredientsText)
-    ) {
+    // Name-only and rejected lists must not stick. OBF often adds an INCI
+    // list later, and a permanent miss leaves barcode lookup empty forever.
+    if (cleaned && isPlausibleIngredientsText(cleaned)) {
       return {
         barcode,
         name: cached.name,
-        ingredientsText: '',
+        ingredientsText: cleaned,
         imageUrl: cached.imageUrl,
-        found: false,
+        found: true,
       }
-    }
-    return {
-      barcode,
-      name: cached.name,
-      ingredientsText: cleaned || cached.ingredientsText,
-      imageUrl: cached.imageUrl,
-      found: Boolean(cached.name || cleaned),
     }
   }
 
@@ -113,7 +105,7 @@ export async function lookupOpenBeautyFacts(
 
   const imageUrl = pickObfImageUrl(product)
 
-  if (name || ingredientsText) {
+  if (ingredientsText) {
     await db.barcodeCache.put({
       barcode,
       name,
