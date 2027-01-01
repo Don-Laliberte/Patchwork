@@ -4,6 +4,7 @@ import {
 } from '../src/lib/normalizeIngredient.ts'
 import { parseIngredients } from '../src/lib/parseIngredients.ts'
 import { computeSuspects } from '../src/lib/suspects.ts'
+import { extractInciDecoderProductName } from '../src/lib/inciDecoder.ts'
 import type { Product } from '../src/db/schema.ts'
 
 const parsed = parseIngredients(
@@ -66,6 +67,25 @@ console.assert(
   'suspect glycerin',
 )
 console.assert(suspects[0].displayName === 'Glycerin', 'suspect display casing')
+
+console.assert(
+  extractInciDecoderProductName(
+    '<title>La Roche-Posay Toleriane Double Repair Face Moisturizer ingredients (Explained)</title>',
+  ) === 'La Roche-Posay Toleriane Double Repair Face Moisturizer',
+  'hyphenated brand kept in product name',
+)
+console.assert(
+  extractInciDecoderProductName(
+    '<title>Sunday Riley Good Genes All-In-One Lactic Acid Treatment ingredients (Explained)</title>',
+  ) === 'Sunday Riley Good Genes All-In-One Lactic Acid Treatment',
+  'hyphenated product name kept',
+)
+console.assert(
+  extractInciDecoderProductName(
+    '<title>CeraVe Moisturizing Cream ingredients (Explained) | INCIDecoder</title>',
+  ) === 'CeraVe Moisturizing Cream',
+  'site suffix stripped from product name',
+)
 
 console.log('smoke ok', {
   parsed: parsed.map((p) => p.raw),
