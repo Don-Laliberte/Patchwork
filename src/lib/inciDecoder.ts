@@ -110,8 +110,11 @@ export function extractInciDecoderIngredients(html: string): string {
 export function extractInciDecoderProductName(html: string): string {
   const title = html.match(/<title[^>]*>([^<]+)<\/title>/i)?.[1] || ''
   return decodeEntities(title)
+    // Site suffixes use a spaced dash or pipe ("Name | INCIDecoder").
+    // A bare hyphen belongs to names like La Roche-Posay and All-In-One.
+    .replace(/\s+[|\-–—]\s+.*$/, '')
+    .replace(/\s*\|.*$/, '')
     .replace(/\s*ingredients\s*\(explained\)\s*$/i, '')
-    .replace(/\s*[|\-–—].*$/, '')
     .trim()
 }
 
